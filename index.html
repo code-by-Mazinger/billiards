@@ -41,15 +41,18 @@ body{background:
 /* ---- низ ---- */
 #bar{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:6px 10px 10px}
 #info{flex:1 1 auto;min-width:0}
-#st{font-size:13px;color:#ddd2bb;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#st{font-size:13px;color:#ddd2bb;line-height:1.3;min-height:2.6em;  /* две строки всегда: */
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  /* высота не скачет от длины текста, и «код не распознан» не обрезается */
 #pw{margin-top:5px;height:7px;border-radius:4px;background:#17140f;
   border:1px solid #2e2820;overflow:hidden}
 #pw i{display:block;height:100%;width:0;border-radius:3px;
   background:linear-gradient(90deg,#3f8f4c,#d8b53a,#c8452e);transition:width .05s linear}
-#snd{flex:0 0 auto;width:42px;padding:10px 0;border-radius:10px;font-size:15px;line-height:1;
+#shr{font-size:19px}
+#snd,#shr{flex:0 0 auto;width:42px;padding:10px 0;border-radius:10px;font-size:15px;line-height:1;
   color:#e2d6b8;border:1px solid #3a3227;cursor:pointer;
   background:linear-gradient(#232019,#171410);box-shadow:0 2px 0 #100d09,0 4px 10px #0008}
-#snd:active{transform:translateY(1px);box-shadow:0 1px 0 #100d09}
+#snd:active,#shr:active{transform:translateY(1px);box-shadow:0 1px 0 #100d09}
 #snd.off{opacity:.45}                                 /* цвет на эмодзи не действует, гасим прозрачностью */
 #act{flex:0 0 auto;padding:10px 14px;border-radius:10px;font-size:13px;font-weight:600;
   color:#211c12;border:1px solid #8a6f1c;cursor:pointer;
@@ -66,6 +69,7 @@ body{background:
   <main id="stage"><canvas id="cv"></canvas></main>
   <footer id="bar">
     <div id="info"><div id="st">Разбой</div><div id="pw"><i></i></div></div>
+    <button id="shr" title="Ход для соперника" aria-label="Обмен ходом">⇄</button>
     <button id="snd" title="Звук" aria-label="Звук">🔊</button>
     <button id="act">Новая партия</button>
   </footer>
@@ -256,12 +260,15 @@ function resolve(){
 // ─────────────────────────── сохранение ───────────────────────────
 const KEY='bil8', LS = typeof localStorage==='undefined' ? null : localStorage;
 
+const snapshot = () => ({                                  // всё, что нужно, чтобы восстановить партию
+  b:balls.map(b=>[b.n,Math.round(b.x*10)/10,Math.round(b.y*10)/10,b.in?1:0]),
+  g:players.map(p=>p.group), t:turn, s:state, w:winner
+});
+
 function save(){                                           // вызывается из hud(), т.е. на каждой смене состояния
   if(state==='rolling') return;                            // на лету не пишем: скорости шаров не сохраняем
-  try{ LS && LS.setItem(KEY,JSON.stringify({
-    b:balls.map(b=>[b.n,Math.round(b.x*10)/10,Math.round(b.y*10)/10,b.in?1:0]),
-    g:players.map(p=>p.group), t:turn, s:state, w:winner, m:msg, q:muted?1:0
-  })); }catch(e){}                                         // приватный режим и переполнение — не повод падать
+  try{ LS && LS.setItem(KEY,JSON.stringify({...snapshot(), m:msg, q:muted?1:0}));
+  }catch(e){}                                              // приватный режим и переполнение — не повод падать
 }
 
 function valid(d){                                         // данные из хранилища — недоверенный вход
@@ -275,17 +282,47 @@ function valid(d){                                         // данные из 
     [-1,0,1].includes(d.w);
 }
 
-function load(){
-  let d=null;
-  try{ d=JSON.parse((LS&&LS.getItem(KEY))||'null'); }catch(e){}
+function apply(d){
   if(!valid(d)) return false;
   balls=d.b.map(([n,x,y,i])=>({n,x,y,vx:0,vy:0,in:!!i,cueBall:n===0}));
   cue=balls[0];
   players=d.g.map(g=>({group:g}));
-  turn=d.t; state=d.s; winner=d.w; msg=String(d.m||'').slice(0,80); muted=!!d.q;
+  turn=d.t; state=d.s; winner=d.w; msg=String(d.m||'').slice(0,80);
+  if('q' in d) muted=!!d.q;                                // звук — своя настройка, из чужого кода не берём
   power=0; drag=null; ghost=null; aimDir={x:0,y:-1};
   if(state==='inhand') ghost={x:cue.x,y:cue.y,ok:freeSpot(cue.x,cue.y)};
   hud(); return true;
+}
+
+function load(){
+  let d=null;
+  try{ d=JSON.parse((LS&&LS.getItem(KEY))||'null'); }catch(e){}
+  return apply(d);
+}
+
+// ─────────────────────────── обмен ходом ───────────────────────────
+// Игра на двух телефонах: после удара отдаёшь сопернику строку с положением стола.
+// Физику пересылать не нужно — она уже отыграна, в коде только результат.
+const b64={
+  enc: o => btoa(JSON.stringify(o)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''),
+  dec: t => { let z=t.replace(/[-\s]/g,m=>m==='-'?'+':'').replace(/_/g,'/');
+              while(z.length%4) z+='=';
+              return JSON.parse(atob(z)); }
+};
+
+async function swap(){
+  if(state==='rolling') return;                            // на лету код бессмыслен
+  const mine=b64.enc(snapshot());
+  let copied=false;
+  try{ await navigator.clipboard.writeText(mine); copied=true; }catch(e){}
+  const got=prompt((copied?'Код хода скопирован — отправьте сопернику.'
+                          :'Скопируйте код и отправьте сопернику.')+
+                   '\nЧтобы применить его ход, вставьте код сюда:', mine);
+  if(got===null||got.trim()===mine) return;
+  let d=null;
+  try{ d=b64.dec(got.trim()); }catch(e){}
+  msg = apply(d) ? 'ход соперника принят' : 'код не распознан';
+  hud();
 }
 
 // ─────────────────────────── прицел ───────────────────────────
@@ -484,6 +521,7 @@ cv.addEventListener('pointercancel',()=>{ drag=null; power=0; bar(); });
 
 document.getElementById('act').addEventListener('click',()=>{ newGame(); });
 document.getElementById('snd').addEventListener('click',()=>{ muted=!muted; hud(); });
+document.getElementById('shr').addEventListener('click',swap);
 
 // ─────────────────────────── интерфейс ───────────────────────────
 const stEl=document.getElementById('st'), pwEl=document.querySelector('#pw i');

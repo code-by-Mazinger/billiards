@@ -16,7 +16,7 @@ const el=()=>({getContext:()=>ctx2d,getBoundingClientRect:()=>({left:0,top:0,wid
 const mem=new Map();
 const store={getItem:k=>mem.has(k)?mem.get(k):null,setItem:(k,v)=>mem.set(k,String(v)),
   removeItem:k=>mem.delete(k)};
-const sandbox={console,Math,localStorage:store,requestAnimationFrame:noop,addEventListener:noop,
+const sandbox={console,Math,localStorage:store,btoa,atob,requestAnimationFrame:noop,addEventListener:noop,
   devicePixelRatio:1,ResizeObserver:null,
   document:{getElementById:el,querySelector:el,createElement:el,body:el()}};
 sandbox.window=sandbox; sandbox.globalThis=sandbox;
@@ -25,7 +25,7 @@ vm.runInContext(src+`
 globalThis.T={get balls(){return balls},get cue(){return cue},get state(){return state},
   set state(v){state=v},get turn(){return turn},get players(){return players},
   get shot(){return shot},step,shoot,resolve,moving,newGame,pot,
-  setAudio:v=>{ac=v},get voices(){return voices},save,load,valid,
+  setAudio:v=>{ac=v},get voices(){return voices},save,load,valid,snapshot,apply,b64,
   get muted(){return muted},setMuted:v=>{muted=v},
   setAim:(x,y)=>{aimDir={x,y}},setPow:v=>{power=v},trace,freeSpot};`,sandbox);
 const T=sandbox.T, {L,RT,TT}= {L:28,RT:372};
@@ -207,6 +207,36 @@ T.setMuted(false);
 heard=[]; T.newGame(); T.setAim(0,-1); T.setPow(1); T.shoot();
 assert(heard.length>0,'после включения звук должен вернуться');
 console.log('✓ звук отключается и включается обратно');
+
+// 13. код хода: круговой рейс между двумя телефонами
+clearTable([2,7,10,14]); T.players[0].group='solid'; T.players[1].group='stripe';
+const t14=T.balls.find(b=>b.n===14); t14.x=250; t14.y=380;
+aimAt(t14,250,250,11); settle();
+const code=T.b64.enc(T.snapshot());
+const mine={pos:T.balls.map(b=>[b.n,Math.round(b.x),Math.round(b.y),b.in]),
+  turn:T.turn, g:T.players.map(p=>p.group), st:T.state};
+assert(!/[^A-Za-z0-9_-]/.test(code),'код должен быть безопасен для мессенджера: '+code.slice(0,20));
+assert(!('q' in T.b64.dec(code)),'настройка звука не должна уезжать сопернику');
+assert(!('m' in T.b64.dec(code)),'служебная строка статуса в коде не нужна');
+
+T.newGame(); T.setMuted(true);                      // «второй телефон»: своя партия, свой звук
+assert(T.apply(T.b64.dec(code)),'код соперника должен приняться');
+assert.deepEqual(T.balls.map(b=>[b.n,Math.round(b.x),Math.round(b.y),b.in]),mine.pos,'позиции шаров');
+assert.equal(T.turn,mine.turn,'чей ход');
+assert.deepEqual(T.players.map(p=>p.group),mine.g,'группы игроков');
+assert.equal(T.muted,true,'чужой код не должен переключать мой звук');
+T.setMuted(false);
+console.log('✓ код хода: '+code.length+' символов, стол перенесён точно, звук остался своим');
+
+// 13b. испорченный или подделанный код отвергается
+for(const bad of ['','мусор','!!!!',code.slice(0,-8),code+'ZZZZ',
+    T.b64.enc({b:[],g:[null,null],t:0,s:'aim',w:-1}),
+    T.b64.enc({b:new Array(16).fill(0).map((_,i)=>[i,-500,-500,0]),g:[null,null],t:0,s:'aim',w:-1})]){
+  let d=null; try{ d=T.b64.dec(bad); }catch(e){}
+  assert.equal(T.apply(d),false,'должно отвергаться: '+String(bad).slice(0,24));
+}
+assert(T.apply(T.b64.dec(code)),'целый код по-прежнему принимается');
+console.log('✓ код хода: 7 битых и поддельных вариантов отвергнуты');
 
 console.log('\u2713 7 разбоев: забито '+pots+' шаров, дольше всех '+worst+' кадров');
 console.log('ВСЁ ОК');
