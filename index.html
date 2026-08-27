@@ -87,6 +87,8 @@ const COLORS=['#f2c400','#1b4fd8','#d92b2b','#6b2fa0','#ef7d1a','#1f8f4d','#7a2a
 const colorOf = n => n===8?COLORS[7]:COLORS[(n>8?n-8:n)-1];
 const groupOf = n => n<8?'solid':'stripe';
 const GRU={solid:'сплошные',stripe:'полосатые'};
+const RACK=[[1],[11,5],[2,8,10],[9,7,14,4],[6,15,13,3,12]];
+const ORDER=[0].concat(...RACK);                 // порядок шаров в balls — он же порядок в коде
 
 // ─────────────────────────── состояние ───────────────────────────
 let balls=[], cue=null, turn=0, state='aim', msg='', winner=-1;
@@ -99,9 +101,8 @@ function newGame(){
   turn=0; winner=-1; msg='разбой'; state='aim'; power=0; aimDir={x:0,y:-1};
   cue={n:0,x:W/2,y:T+(B-T)*0.76,vx:0,vy:0,in:false,cueBall:true};
   balls.push(cue);
-  const rows=[[1],[11,5],[2,8,10],[9,7,14,4],[6,15,13,3,12]];
   const gap=2*R+0.6, apexY=T+(B-T)*0.26;
-  rows.forEach((row,i)=>row.forEach((n,j)=>{
+  RACK.forEach((row,i)=>row.forEach((n,j)=>{
     balls.push({n,x:W/2+(j-i/2)*gap,y:apexY-i*gap*0.866,vx:0,vy:0,in:false,cueBall:false});
   }));
   shot={potted:[],first:null,scratch:false};
@@ -257,71 +258,79 @@ function resolve(){
   hud();
 }
 
-// ─────────────────────────── сохранение ───────────────────────────
+// ─────────────────────────── сохранение и обмен ходом ───────────────────────────
+// Партия пакуется в короткую строку: шапка (чей ход, состояние, группы, победитель),
+// маска забитых шаров и по 4 символа на каждый оставшийся на столе. Один формат служит
+// и хранилищу, и коду для соперника — пересылать физику не нужно, она уже отыграна.
 const KEY='bil8', LS = typeof localStorage==='undefined' ? null : localStorage;
+const A='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_';
+const c1 = v => A[v&63], c2 = v => A[(v>>6)&63]+A[v&63];   // 6 и 12 бит
 
-const snapshot = () => ({                                  // всё, что нужно, чтобы восстановить партию
-  b:balls.map(b=>[b.n,Math.round(b.x*10)/10,Math.round(b.y*10)/10,b.in?1:0]),
-  g:players.map(p=>p.group), t:turn, s:state, w:winner
-});
-
-function save(){                                           // вызывается из hud(), т.е. на каждой смене состояния
-  if(state==='rolling') return;                            // на лету не пишем: скорости шаров не сохраняем
-  try{ LS && LS.setItem(KEY,JSON.stringify({...snapshot(), m:msg, q:muted?1:0}));
-  }catch(e){}                                              // приватный режим и переполнение — не повод падать
+function encode(){
+  const grp = !players[0].group ? 0 : players[0].group==='solid' ? 1 : 2;
+  const h = turn | (['aim','inhand','over'].indexOf(state)<<1) | ((winner+1)<<3) | (grp<<5);
+  let mask=0;
+  balls.forEach((b,i)=>{ if(b.in) mask|=1<<i; });
+  let out = c2(h) + c1(mask>>12) + c1(mask>>6) + c1(mask);
+  for(const b of balls)
+    if(!b.in) out += c2(Math.round(b.x-L)) + c2(Math.round(b.y-T));
+  return out;
 }
 
-function valid(d){                                         // данные из хранилища — недоверенный вход
-  const grp=g=>g===null||g==='solid'||g==='stripe';
-  const ball=v=>Array.isArray(v)&&v.length===4&&v.every(Number.isFinite)&&
-    v[0]>=0&&v[0]<=15&&v[1]>=0&&v[1]<=W&&v[2]>=0&&v[2]<=H;
-  return !!d && Array.isArray(d.b) && d.b.length===16 && d.b.every(ball) &&
-    d.b[0][0]===0 && new Set(d.b.map(v=>v[0])).size===16 &&
-    Array.isArray(d.g) && d.g.length===2 && d.g.every(grp) &&
-    (d.t===0||d.t===1) && ['aim','inhand','over'].includes(d.s) &&
-    [-1,0,1].includes(d.w);
+function decode(t){                                        // недоверенный вход: и хранилище, и чужой код
+  if(typeof t!=='string' || !/^[0-9A-Za-z_-]{5,}$/.test(t) || (t.length-5)%4) return null;
+  const v=i=>A.indexOf(t[i]);
+  const h=(v(0)<<6)|v(1), mask=(v(2)<<12)|(v(3)<<6)|v(4);
+  const st=['aim','inhand','over'][(h>>1)&3], wn=((h>>3)&3)-1, gp=(h>>5)&3;
+  if(!st || wn>1 || gp>2 || h>>7 || mask>>16) return null;
+  const b=[]; let k=5;
+  for(let i=0;i<16;i++){
+    if(mask>>i&1){ b.push([ORDER[i],L,T,1]); continue; }    // забитые: координаты не нужны
+    const x=L+((v(k)<<6)|v(k+1)), y=T+((v(k+2)<<6)|v(k+3)); k+=4;
+    if(x<L||x>RT||y<T||y>B) return null;
+    b.push([ORDER[i],x,y,0]);
+  }
+  if(k!==t.length) return null;                            // лишний хвост — код битый
+  return {b, g: gp ? (gp===1?['solid','stripe']:['stripe','solid']) : [null,null],
+          t:h&1, s:st, w:wn};
 }
 
 function apply(d){
-  if(!valid(d)) return false;
+  if(!d) return false;
   balls=d.b.map(([n,x,y,i])=>({n,x,y,vx:0,vy:0,in:!!i,cueBall:n===0}));
   cue=balls[0];
   players=d.g.map(g=>({group:g}));
-  turn=d.t; state=d.s; winner=d.w; msg=String(d.m||'').slice(0,80);
-  if('q' in d) muted=!!d.q;                                // звук — своя настройка, из чужого кода не берём
+  turn=d.t; state=d.s; winner=d.w; msg='';
   power=0; drag=null; ghost=null; aimDir={x:0,y:-1};
   if(state==='inhand') ghost={x:cue.x,y:cue.y,ok:freeSpot(cue.x,cue.y)};
   hud(); return true;
 }
 
-function load(){
-  let d=null;
-  try{ d=JSON.parse((LS&&LS.getItem(KEY))||'null'); }catch(e){}
-  return apply(d);
+function save(){                                           // вызывается из hud(), т.е. на каждой смене состояния
+  if(state==='rolling') return;                            // на лету не пишем: скорости шаров не сохраняем
+  try{ LS && LS.setItem(KEY, encode()+(muted?'!':''));     // '!' вне алфавита — метка «звук выключен»
+  }catch(e){}                                              // приватный режим и переполнение — не повод падать
 }
 
-// ─────────────────────────── обмен ходом ───────────────────────────
-// Игра на двух телефонах: после удара отдаёшь сопернику строку с положением стола.
-// Физику пересылать не нужно — она уже отыграна, в коде только результат.
-const b64={
-  enc: o => btoa(JSON.stringify(o)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''),
-  dec: t => { let z=t.replace(/[-\s]/g,m=>m==='-'?'+':'').replace(/_/g,'/');
-              while(z.length%4) z+='=';
-              return JSON.parse(atob(z)); }
-};
+function load(){
+  let t=null;
+  try{ t=LS && LS.getItem(KEY); }catch(e){}
+  if(typeof t!=='string') return false;
+  muted = t.endsWith('!');
+  return apply(decode(muted?t.slice(0,-1):t));
+}
 
 async function swap(){
   if(state==='rolling') return;                            // на лету код бессмыслен
-  const mine=b64.enc(snapshot());
+  const mine=encode();
   let copied=false;
   try{ await navigator.clipboard.writeText(mine); copied=true; }catch(e){}
   const got=prompt((copied?'Код хода скопирован — отправьте сопернику.'
                           :'Скопируйте код и отправьте сопернику.')+
                    '\nЧтобы применить его ход, вставьте код сюда:', mine);
-  if(got===null||got.trim()===mine) return;
-  let d=null;
-  try{ d=b64.dec(got.trim()); }catch(e){}
-  msg = apply(d) ? 'ход соперника принят' : 'код не распознан';
+  if(got===null) return;                                   // отмена — просто отдали свой код
+  if(got.trim()===mine){ msg=''; hud(); return; }          // вставили свой же — стираем старое сообщение
+  msg = apply(decode(got.trim())) ? 'ход соперника принят' : 'код не распознан';
   hud();
 }
 

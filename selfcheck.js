@@ -25,7 +25,7 @@ vm.runInContext(src+`
 globalThis.T={get balls(){return balls},get cue(){return cue},get state(){return state},
   set state(v){state=v},get turn(){return turn},get players(){return players},
   get shot(){return shot},step,shoot,resolve,moving,newGame,pot,
-  setAudio:v=>{ac=v},get voices(){return voices},save,load,valid,snapshot,apply,b64,
+  setAudio:v=>{ac=v},get voices(){return voices},save,load,encode,decode,apply,
   get muted(){return muted},setMuted:v=>{muted=v},
   setAim:(x,y)=>{aimDir={x,y}},setPow:v=>{power=v},trace,freeSpot};`,sandbox);
 const T=sandbox.T, {L,RT,TT}= {L:28,RT:372};
@@ -166,25 +166,26 @@ const s9=T.balls.find(b=>b.n===9); s9.x=140; s9.y=420;
 aimAt(s9,140,300,10); settle();
 const snapshot=store.getItem('bil8');
 assert(snapshot,'после хода партия должна быть записана');
-const was={pos:T.balls.map(b=>[b.n,Math.round(b.x),Math.round(b.y),b.in]),
+const was={pos:T.balls.map(b=>b.in?[b.n,'в лузе']:[b.n,Math.round(b.x),Math.round(b.y)]),
   turn:T.turn, g:T.players.map(p=>p.group), st:T.state};
 T.newGame();                                        // имитируем перезагрузку страницы
 store.setItem('bil8',snapshot);
 assert(T.load(),'сохранённая партия должна загрузиться');
-assert.deepEqual(T.balls.map(b=>[b.n,Math.round(b.x),Math.round(b.y),b.in]),was.pos,'позиции шаров');
+assert.deepEqual(T.balls.map(b=>b.in?[b.n,'в лузе']:[b.n,Math.round(b.x),Math.round(b.y)]),was.pos,'позиции шаров');
 assert.equal(T.turn,was.turn,'чей ход');
 assert.deepEqual(T.players.map(p=>p.group),was.g,'группы игроков');
 assert.equal(T.state,was.st,'состояние партии');
 console.log('✓ сохранение: партия восстановлена — '+was.g[0]+'/'+was.g[1]+
-  ', ход Игрока '+(was.turn+1)+', на столе '+T.balls.filter(b=>!b.in).length+' шаров');
+  ', ход Игрока '+(was.turn+1)+', запись '+snapshot.length+' символов');
 
 // 11b. мусор из хранилища не ломает игру
-for(const junk of ['','{}','null','[1,2,3]','{"b":[]}','не json',
-    JSON.stringify({b:new Array(16).fill([0,0,0,0]),g:[null,null],t:0,s:'aim',w:-1}),
-    JSON.stringify({b:new Array(16).fill(0).map((_,i)=>[i,9999,9999,0]),g:[null,null],t:0,s:'aim',w:-1}),
-    JSON.stringify({b:new Array(16).fill(0).map((_,i)=>[i,50,50,0]),g:['x','y'],t:9,s:'hack',w:5})]){
+const good=T.encode();
+for(const junk of ['','abc','мусор!!!',good+'AAAA',good.slice(0,-4),good.slice(0,-1),
+    good.slice(0,5)+'zz'+good.slice(7),                   // координата за пределами стола
+    good.slice(0,2)+'~~'+good.slice(4),                   // символы вне алфавита
+    String.fromCharCode(...good.split('').map(c=>c.charCodeAt(0))).replace(good[0],'!')]){
   store.setItem('bil8',junk);
-  assert.equal(T.load(),false,'мусор должен отвергаться: '+junk.slice(0,40));
+  assert.equal(T.load(),false,'мусор должен отвергаться: '+JSON.stringify(junk.slice(0,28)));
 }
 store.setItem('bil8',snapshot);
 assert.equal(T.load(),true,'корректный снимок по-прежнему грузится');
@@ -209,33 +210,31 @@ assert(heard.length>0,'после включения звук должен ве�
 console.log('✓ звук отключается и включается обратно');
 
 // 13. код хода: круговой рейс между двумя телефонами
+T.newGame(); const fullLen=T.encode().length;
 clearTable([2,7,10,14]); T.players[0].group='solid'; T.players[1].group='stripe';
 const t14=T.balls.find(b=>b.n===14); t14.x=250; t14.y=380;
 aimAt(t14,250,250,11); settle();
-const code=T.b64.enc(T.snapshot());
-const mine={pos:T.balls.map(b=>[b.n,Math.round(b.x),Math.round(b.y),b.in]),
+const code=T.encode();
+const mine={pos:T.balls.map(b=>b.in?[b.n,'в лузе']:[b.n,Math.round(b.x),Math.round(b.y)]),
   turn:T.turn, g:T.players.map(p=>p.group), st:T.state};
-assert(!/[^A-Za-z0-9_-]/.test(code),'код должен быть безопасен для мессенджера: '+code.slice(0,20));
-assert(!('q' in T.b64.dec(code)),'настройка звука не должна уезжать сопернику');
-assert(!('m' in T.b64.dec(code)),'служебная строка статуса в коде не нужна');
+assert(!/[^0-9A-Za-z_-]/.test(code),'код должен быть безопасен для мессенджера: '+code);
+assert(code.length<=70,'код должен быть коротким, получено '+code.length);
 
 T.newGame(); T.setMuted(true);                      // «второй телефон»: своя партия, свой звук
-assert(T.apply(T.b64.dec(code)),'код соперника должен приняться');
-assert.deepEqual(T.balls.map(b=>[b.n,Math.round(b.x),Math.round(b.y),b.in]),mine.pos,'позиции шаров');
+assert(T.apply(T.decode(code)),'код соперника должен приняться');
+assert.deepEqual(T.balls.map(b=>b.in?[b.n,'в лузе']:[b.n,Math.round(b.x),Math.round(b.y)]),mine.pos,'позиции шаров');
 assert.equal(T.turn,mine.turn,'чей ход');
 assert.deepEqual(T.players.map(p=>p.group),mine.g,'группы игроков');
 assert.equal(T.muted,true,'чужой код не должен переключать мой звук');
 T.setMuted(false);
-console.log('✓ код хода: '+code.length+' символов, стол перенесён точно, звук остался своим');
+console.log('✓ код хода: '+code.length+' символов ('+fullLen+' на полном столе), стол перенесён точно');
 
 // 13b. испорченный или подделанный код отвергается
-for(const bad of ['','мусор','!!!!',code.slice(0,-8),code+'ZZZZ',
-    T.b64.enc({b:[],g:[null,null],t:0,s:'aim',w:-1}),
-    T.b64.enc({b:new Array(16).fill(0).map((_,i)=>[i,-500,-500,0]),g:[null,null],t:0,s:'aim',w:-1})]){
-  let d=null; try{ d=T.b64.dec(bad); }catch(e){}
-  assert.equal(T.apply(d),false,'должно отвергаться: '+String(bad).slice(0,24));
+for(const bad of ['','мусор','!!!!',code.slice(0,-4),code+'ZZZZ',code.slice(0,-1),
+    code.slice(0,5)+'zz'+code.slice(7)]){
+  assert.equal(T.apply(T.decode(bad)),false,'должно отвергаться: '+JSON.stringify(bad.slice(0,24)));
 }
-assert(T.apply(T.b64.dec(code)),'целый код по-прежнему принимается');
+assert(T.apply(T.decode(code)),'целый код по-прежнему принимается');
 console.log('✓ код хода: 7 битых и поддельных вариантов отвергнуты');
 
 console.log('\u2713 7 разбоев: забито '+pots+' шаров, дольше всех '+worst+' кадров');
