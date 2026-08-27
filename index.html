@@ -145,6 +145,8 @@ function step(){
       if(b.in) continue;
       const out = b.x<L+R||b.x>RT-R||b.y<T+R||b.y>B-R;
       if(!out) continue;
+      // ponytail: губок у лузы нет — пересёк линию борта в створе, значит упал. Шар не может
+      // задребезжать и выскочить. Апгрейд: два шара-отбойника по краям каждого створа.
       if(mouth){ pot(b); continue; }                       // пересёк линию борта в створе
       if(b.x<L+R){ b.x=L+R; click(-b.vx,300); b.vx=-b.vx*CUSH; }
       else if(b.x>RT-R){ b.x=RT-R; click(b.vx,300); b.vx=-b.vx*CUSH; }
@@ -187,6 +189,8 @@ function hit(a,b){
 }
 
 // ─────────────────────────── правила ───────────────────────────
+// ponytail: заказа лузы нет — любой падённый свой шар засчитывается. Это осознанно:
+// на телефоне заказ требует отдельного шага выбора лузы перед каждым ударом.
 let clearedBefore=false;
 
 function shoot(){
@@ -209,6 +213,10 @@ function resolve(){
     else legal = groupOf(n)===p.group;
   }
   if(shot.potted.some(b=>b.n===8)){
+    // ponytail: восьмёрка на разбое сразу даёт поражение, хотя по правилам пирамиду
+    // переставляют. Апгрейд: при !p.group и пустом столе вызвать newGame() с тем же turn.
+    // ponytail: cleared(p) считается ПОСЛЕ удара, поэтому последний свой шар и восьмёрка
+    // одним ударом засчитываются как победа. Строже — сравнивать с clearedBefore.
     const ok = legal && !shot.scratch && p.group && cleared(p);
     winner = ok ? turn : 1-turn;
     state='over';
@@ -216,7 +224,13 @@ function resolve(){
              : `Восьмёрка сыграна не по правилам. Победа: Игрок ${winner+1}`;
     hud(); return;
   }
+  // ponytail: фола «после касания ни один шар не дошёл до борта» нет — не отличить
+  // вязкую подставку от намеренной игры на укрытие. Апгрейд: флаг в блоке отскока
+  // от борта в step(), сбрасывать в shoot() и проверять здесь.
   const foul = shot.scratch || !shot.first || !legal;
+  // ponytail: группы закрепляются в том числе с разбоя — так было в ТЗ. По стандартным
+  // правилам стол остаётся открытым до первого удара после разбоя. Апгрейд: флаг broke,
+  // и пропускать этот блок, пока он не снят.
   if(!p.group && !foul){                                    // закрепление групп
     const f=shot.potted.find(b=>b.n!==8);
     if(f){ p.group=groupOf(f.n); o.group=p.group==='solid'?'stripe':'solid'; }
@@ -225,6 +239,8 @@ function resolve(){
   if(foul){
     turn=1-turn;
     if(shot.scratch){ cue.in=false; cue.vx=cue.vy=0; cue.x=W/2; cue.y=T+(B-T)*0.76; }
+    // ponytail: шар в руке ставится в любую свободную точку стола, включая фол на разбое,
+    // где по правилам биток обязан встать за линией дома. Апгрейд: ограничение в freeSpot().
     state='inhand'; ghost={x:cue.x,y:cue.y,ok:true};
     msg = shot.scratch ? 'Фол: биток в лузе. Шар в руке'
         : !shot.first  ? 'Фол: нет касания. Шар в руке'
