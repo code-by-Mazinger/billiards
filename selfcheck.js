@@ -13,7 +13,10 @@ const el=()=>({getContext:()=>ctx2d,getBoundingClientRect:()=>({left:0,top:0,wid
   addEventListener:noop,setPointerCapture:noop,style:{setProperty:noop},classList:{toggle:noop},
   querySelector:el,querySelectorAll:()=>[],appendChild:noop,innerHTML:'',textContent:'',
   setAttribute:noop,getAttribute:()=>null});
-const sandbox={console,Math,requestAnimationFrame:noop,addEventListener:noop,
+const mem=new Map();
+const store={getItem:k=>mem.has(k)?mem.get(k):null,setItem:(k,v)=>mem.set(k,String(v)),
+  removeItem:k=>mem.delete(k)};
+const sandbox={console,Math,localStorage:store,requestAnimationFrame:noop,addEventListener:noop,
   devicePixelRatio:1,ResizeObserver:null,
   document:{getElementById:el,querySelector:el,createElement:el,body:el()}};
 sandbox.window=sandbox; sandbox.globalThis=sandbox;
@@ -22,7 +25,8 @@ vm.runInContext(src+`
 globalThis.T={get balls(){return balls},get cue(){return cue},get state(){return state},
   set state(v){state=v},get turn(){return turn},get players(){return players},
   get shot(){return shot},step,shoot,resolve,moving,newGame,pot,
-  setAudio:v=>{ac=v},get voices(){return voices},
+  setAudio:v=>{ac=v},get voices(){return voices},save,load,valid,
+  get muted(){return muted},setMuted:v=>{muted=v},
   setAim:(x,y)=>{aimDir={x,y}},setPow:v=>{power=v},trace,freeSpot};`,sandbox);
 const T=sandbox.T, {L,RT,TT}= {L:28,RT:372};
 const settle=()=>{let n=0; while(T.moving()&&n++<4000) T.step(); assert(n<4000,'шары не остановились'); T.resolve();};
@@ -155,6 +159,54 @@ for(let i=0;i<60;i++) T.step();
 assert.equal(heard.length,0,'стол в покое не должен шуметь');
 console.log('✓ звук: '+perBreak+' щелчков за разбой, максимум '+peak+
   ' на кадр, все источники различимы, в покое тишина');
+
+// 11. сохранение партии переживает перезагрузку
+clearTable([3,5,9]); T.players[0].group='solid'; T.players[1].group='stripe';
+const s9=T.balls.find(b=>b.n===9); s9.x=140; s9.y=420;
+aimAt(s9,140,300,10); settle();
+const snapshot=store.getItem('bil8');
+assert(snapshot,'после хода партия должна быть записана');
+const was={pos:T.balls.map(b=>[b.n,Math.round(b.x),Math.round(b.y),b.in]),
+  turn:T.turn, g:T.players.map(p=>p.group), st:T.state};
+T.newGame();                                        // имитируем перезагрузку страницы
+store.setItem('bil8',snapshot);
+assert(T.load(),'сохранённая партия должна загрузиться');
+assert.deepEqual(T.balls.map(b=>[b.n,Math.round(b.x),Math.round(b.y),b.in]),was.pos,'позиции шаров');
+assert.equal(T.turn,was.turn,'чей ход');
+assert.deepEqual(T.players.map(p=>p.group),was.g,'группы игроков');
+assert.equal(T.state,was.st,'состояние партии');
+console.log('✓ сохранение: партия восстановлена — '+was.g[0]+'/'+was.g[1]+
+  ', ход Игрока '+(was.turn+1)+', на столе '+T.balls.filter(b=>!b.in).length+' шаров');
+
+// 11b. мусор из хранилища не ломает игру
+for(const junk of ['','{}','null','[1,2,3]','{"b":[]}','не json',
+    JSON.stringify({b:new Array(16).fill([0,0,0,0]),g:[null,null],t:0,s:'aim',w:-1}),
+    JSON.stringify({b:new Array(16).fill(0).map((_,i)=>[i,9999,9999,0]),g:[null,null],t:0,s:'aim',w:-1}),
+    JSON.stringify({b:new Array(16).fill(0).map((_,i)=>[i,50,50,0]),g:['x','y'],t:9,s:'hack',w:5})]){
+  store.setItem('bil8',junk);
+  assert.equal(T.load(),false,'мусор должен отвергаться: '+junk.slice(0,40));
+}
+store.setItem('bil8',snapshot);
+assert.equal(T.load(),true,'корректный снимок по-прежнему грузится');
+console.log('✓ сохранение: 9 вариантов битых данных отвергнуты, целые приняты');
+
+// 11c. на лету не сохраняем — иначе восстановимся в «шары летят» с нулевыми скоростями
+T.newGame(); const before11=store.getItem('bil8');
+T.setAim(0,-1); T.setPow(1); T.shoot();
+assert.equal(store.getItem('bil8'),before11,'во время удара запись не идёт');
+while(T.moving()) T.step(); T.resolve();
+assert.notEqual(store.getItem('bil8'),before11,'после остановки шаров запись обновилась');
+console.log('✓ сохранение: во время удара не пишем, после — пишем');
+
+// 12. глушилка затыкает все источники
+heard=[]; T.setMuted(true);
+T.newGame(); T.setAim(0,-1); T.setPow(1); T.shoot();
+let f12=0; while(T.moving()&&f12++<3000) T.step();
+assert.equal(heard.length,0,'при выключенном звуке не должно быть ни одного щелчка');
+T.setMuted(false);
+heard=[]; T.newGame(); T.setAim(0,-1); T.setPow(1); T.shoot();
+assert(heard.length>0,'после включения звук должен вернуться');
+console.log('✓ звук отключается и включается обратно');
 
 console.log('\u2713 7 разбоев: забито '+pots+' шаров, дольше всех '+worst+' кадров');
 console.log('ВСЁ ОК');

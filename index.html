@@ -46,6 +46,11 @@ body{background:
   border:1px solid #2e2820;overflow:hidden}
 #pw i{display:block;height:100%;width:0;border-radius:3px;
   background:linear-gradient(90deg,#3f8f4c,#d8b53a,#c8452e);transition:width .05s linear}
+#snd{flex:0 0 auto;width:42px;padding:10px 0;border-radius:10px;font-size:15px;line-height:1;
+  color:#e2d6b8;border:1px solid #3a3227;cursor:pointer;
+  background:linear-gradient(#232019,#171410);box-shadow:0 2px 0 #100d09,0 4px 10px #0008}
+#snd:active{transform:translateY(1px);box-shadow:0 1px 0 #100d09}
+#snd.off{opacity:.45}                                 /* цвет на эмодзи не действует, гасим прозрачностью */
 #act{flex:0 0 auto;padding:10px 14px;border-radius:10px;font-size:13px;font-weight:600;
   color:#211c12;border:1px solid #8a6f1c;cursor:pointer;
   background:linear-gradient(#e8cd77,#b48f27);box-shadow:0 2px 0 #6d5514,0 4px 10px #0008}
@@ -61,6 +66,7 @@ body{background:
   <main id="stage"><canvas id="cv"></canvas></main>
   <footer id="bar">
     <div id="info"><div id="st">Разбой</div><div id="pw"><i></i></div></div>
+    <button id="snd" title="Звук" aria-label="Звук">🔊</button>
     <button id="act">Новая партия</button>
   </footer>
 </div>
@@ -102,9 +108,9 @@ const alive = g => balls.filter(b=>!b.cueBall&&b.n!==8&&groupOf(b.n)===g&&!b.in)
 const cleared = p => !!p.group && alive(p.group).length===0;
 
 // ─────────────────────────── звук ───────────────────────────
-let ac=null, voices=0;                                     // синтез, без файлов и библиотек
+let ac=null, voices=0, muted=false;                         // синтез, без файлов и библиотек
 function click(v,f0,force){
-  if(!ac||v<1.2||(!force&&voices>3)) return;               // тихие касания и спам не озвучиваем
+  if(!ac||muted||v<1.2||(!force&&voices>3)) return;               // тихие касания и спам не озвучиваем
   voices++;
   const t=ac.currentTime, o=ac.createOscillator(), g=ac.createGain();
   const amp=Math.min(v/22,1), f=f0||900;
@@ -229,6 +235,41 @@ function resolve(){
     msg = made ? 'Результативно — бьёт снова' : '';
   }
   hud();
+}
+
+// ─────────────────────────── сохранение ───────────────────────────
+const KEY='bil8', LS = typeof localStorage==='undefined' ? null : localStorage;
+
+function save(){                                           // вызывается из hud(), т.е. на каждой смене состояния
+  if(state==='rolling') return;                            // на лету не пишем: скорости шаров не сохраняем
+  try{ LS && LS.setItem(KEY,JSON.stringify({
+    b:balls.map(b=>[b.n,Math.round(b.x*10)/10,Math.round(b.y*10)/10,b.in?1:0]),
+    g:players.map(p=>p.group), t:turn, s:state, w:winner, m:msg, q:muted?1:0
+  })); }catch(e){}                                         // приватный режим и переполнение — не повод падать
+}
+
+function valid(d){                                         // данные из хранилища — недоверенный вход
+  const grp=g=>g===null||g==='solid'||g==='stripe';
+  const ball=v=>Array.isArray(v)&&v.length===4&&v.every(Number.isFinite)&&
+    v[0]>=0&&v[0]<=15&&v[1]>=0&&v[1]<=W&&v[2]>=0&&v[2]<=H;
+  return !!d && Array.isArray(d.b) && d.b.length===16 && d.b.every(ball) &&
+    d.b[0][0]===0 && new Set(d.b.map(v=>v[0])).size===16 &&
+    Array.isArray(d.g) && d.g.length===2 && d.g.every(grp) &&
+    (d.t===0||d.t===1) && ['aim','inhand','over'].includes(d.s) &&
+    [-1,0,1].includes(d.w);
+}
+
+function load(){
+  let d=null;
+  try{ d=JSON.parse((LS&&LS.getItem(KEY))||'null'); }catch(e){}
+  if(!valid(d)) return false;
+  balls=d.b.map(([n,x,y,i])=>({n,x,y,vx:0,vy:0,in:!!i,cueBall:n===0}));
+  cue=balls[0];
+  players=d.g.map(g=>({group:g}));
+  turn=d.t; state=d.s; winner=d.w; msg=String(d.m||'').slice(0,80); muted=!!d.q;
+  power=0; drag=null; ghost=null; aimDir={x:0,y:-1};
+  if(state==='inhand') ghost={x:cue.x,y:cue.y,ok:freeSpot(cue.x,cue.y)};
+  hud(); return true;
 }
 
 // ─────────────────────────── прицел ───────────────────────────
@@ -426,9 +467,11 @@ cv.addEventListener('pointerup',e=>{ e.preventDefault(); release(e); });
 cv.addEventListener('pointercancel',()=>{ drag=null; power=0; bar(); });
 
 document.getElementById('act').addEventListener('click',()=>{ newGame(); });
+document.getElementById('snd').addEventListener('click',()=>{ muted=!muted; hud(); });
 
 // ─────────────────────────── интерфейс ───────────────────────────
 const stEl=document.getElementById('st'), pwEl=document.querySelector('#pw i');
+const sndEl=document.getElementById('snd');
 const bar=()=>{ pwEl.style.width=(power*100)+'%'; };
 
 function hud(){
@@ -463,7 +506,10 @@ function hud(){
   }
   stEl.textContent=s;
   document.getElementById('act').textContent = winner>=0?'Новая партия':'Заново';
+  sndEl.textContent = muted?'🔇':'🔊';
+  sndEl.classList.toggle('off',muted);
   bar();
+  save();
 }
 
 // ─────────────────────────── цикл ───────────────────────────
@@ -479,7 +525,7 @@ function loop(){
 addEventListener('resize',fit);
 addEventListener('orientationchange',()=>setTimeout(fit,150));
 if(window.ResizeObserver) new ResizeObserver(fit).observe(document.getElementById('stage'));
-fit(); newGame(); loop();
+fit(); if(!load()) newGame(); loop();
 </script>
 </body>
 </html>
