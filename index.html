@@ -7,72 +7,99 @@
 <title>Американка · 8 шаров</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{
+  --mag:#ff2d95; --cy:#22d3ee;
+  --panel:#0a0912; --ink:#e6e9f5;
+  --ch:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px);
+}
 html,body{height:100%;margin:0;overflow:hidden;touch-action:none;overscroll-behavior:none;
-  background:#08080a;color:#e8e0d0;font:14px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
-  user-select:none;-webkit-user-select:none}
+  background:#04030a;color:var(--ink);user-select:none;-webkit-user-select:none;
+  font:14px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
 body{background:
-  radial-gradient(120% 60% at 50% -10%,#3a2a1c 0%,#181410 45%,#08080a 100%)}
-#app{display:flex;flex-direction:column;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  radial-gradient(90% 45% at 22% 8%,#2a0a2e 0%,#04030a 60%),
+  radial-gradient(90% 45% at 80% 92%,#04202e 0%,#04030a 62%),#04030a}
+#app{display:flex;flex-direction:column;height:100dvh;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+
+/* ---- неоновая рамка со скошенным углом ---- */
+.nb{position:relative;z-index:0;background:var(--n);clip-path:var(--ch);padding:1px;
+  box-shadow:0 0 10px color-mix(in srgb,var(--n) 55%,transparent)}
+.nb::before{content:'';position:absolute;inset:1px;z-index:-1;clip-path:var(--ch);
+  background:linear-gradient(160deg,color-mix(in srgb,var(--n) 12%,var(--panel)),var(--panel) 60%)}
 
 /* ---- табло ---- */
-#hud{flex:0 0 auto;display:flex;gap:6px;padding:6px 8px 4px}
-.pl{flex:1 1 0;min-width:0;padding:6px 8px;border-radius:10px;
-  background:linear-gradient(#1d1a17,#131110);border:1px solid #2c2620;
-  box-shadow:inset 0 1px 0 #ffffff10}
-.pl.on{border-color:#c9a227;background:linear-gradient(#2a2318,#171310);
-  box-shadow:0 0 0 1px #c9a22755,0 0 14px #c9a2272e,inset 0 1px 0 #ffffff18}
+#hud{flex:0 0 auto;display:flex;gap:8px;padding:8px 8px 5px}
+.pl{flex:1 1 0;min-width:0}
+#pl0{--n:var(--mag)} #pl1{--n:var(--cy)}
+.pl .in{padding:6px 9px 7px}
 .nm{display:flex;justify-content:space-between;align-items:baseline;gap:6px;
-  font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#8b8172}
-.nm b{font-weight:600;color:#cfc4ad}
-.pl.on .nm b{color:#f0d98a}
-.grp{font-size:10px;color:#8b8172;letter-spacing:.04em}
-.row{display:flex;flex-wrap:wrap;gap:3px;margin-top:5px;min-height:14px}
+  font-size:11px;letter-spacing:.14em;text-transform:uppercase}
+.nm b{font-weight:700;color:color-mix(in srgb,var(--n) 70%,#fff);
+  text-shadow:0 0 9px color-mix(in srgb,var(--n) 80%,transparent)}
+.grp{font-size:9px;letter-spacing:.12em;color:#7d84a8}
+.pl.on{box-shadow:0 0 20px color-mix(in srgb,var(--n) 85%,transparent)}
+.pl.on .grp{color:color-mix(in srgb,var(--n) 55%,#fff)}
+.row{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;min-height:13px}
 .chip{width:13px;height:13px;border-radius:50%;
-  background:radial-gradient(circle at 33% 27%,#ffffffcc,#ffffff00 46%),var(--c);
-  box-shadow:0 1px 2px #000a,inset 0 0 0 .5px #0006}
-.chip.st{background:radial-gradient(circle at 33% 27%,#ffffffcc,#ffffff00 46%),
-  linear-gradient(#f4f1e6 0 28%,var(--c) 28% 72%,#f4f1e6 72%)}
+  background:radial-gradient(circle at 33% 27%,#ffffffdd,#ffffff00 48%),var(--c);
+  box-shadow:0 0 8px color-mix(in srgb,var(--c) 75%,transparent)}
+.chip.st{background:radial-gradient(circle at 33% 27%,#ffffffdd,#ffffff00 48%),
+  linear-gradient(#eef1ff 0 28%,var(--c) 28% 72%,#eef1ff 72%)}
 
 /* ---- стол ---- */
 #stage{flex:1 1 auto;position:relative;min-height:0}
-#cv{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
-  touch-action:none;border-radius:14px;box-shadow:0 18px 40px #000b,0 0 0 1px #000}
+#cv{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);touch-action:none}
 
 /* ---- низ ---- */
-#bar{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:6px 10px 10px}
-#info{flex:1 1 auto;min-width:0}
-#st{font-size:13px;color:#ddd2bb;line-height:1.3;min-height:2.6em;  /* две строки всегда: */
+#bar{flex:0 0 auto;display:flex;align-items:stretch;gap:8px;padding:5px 8px 10px}
+#info{flex:1 1 auto;min-width:0;--n:var(--mag)}
+#info .in{padding:5px 9px 6px}
+#st{font-size:11px;letter-spacing:.1em;text-transform:uppercase;line-height:1.35;
+  min-height:2.7em;color:#cdd3ea;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-  /* высота не скачет от длины текста, а с тремя кнопками одна строка не вмещает статус */
-#pw{margin-top:5px;height:7px;border-radius:4px;background:#17140f;
-  border:1px solid #2e2820;overflow:hidden}
-#pw i{display:block;height:100%;width:0;border-radius:3px;
-  background:linear-gradient(90deg,#3f8f4c,#d8b53a,#c8452e);transition:width .05s linear}
-#udo{font-size:24px}
-#udo:disabled{opacity:.28}
-#snd,#udo{flex:0 0 auto;width:42px;padding:10px 0;border-radius:10px;font-size:15px;line-height:1;
-  color:#e2d6b8;border:1px solid #3a3227;cursor:pointer;
-  background:linear-gradient(#232019,#171410);box-shadow:0 2px 0 #100d09,0 4px 10px #0008}
-#snd:active,#udo:not(:disabled):active{transform:translateY(1px);box-shadow:0 1px 0 #100d09}
-#snd.off{opacity:.45}                                 /* цвет на эмодзи не действует, гасим прозрачностью */
-#act{flex:0 0 auto;padding:10px 14px;border-radius:10px;font-size:13px;font-weight:600;
-  color:#211c12;border:1px solid #8a6f1c;cursor:pointer;
-  background:linear-gradient(#e8cd77,#b48f27);box-shadow:0 2px 0 #6d5514,0 4px 10px #0008}
-#act:active{transform:translateY(1px);box-shadow:0 1px 0 #6d5514}
+#pw{margin-top:5px;height:6px;background:#120f1c;overflow:hidden;
+  clip-path:polygon(4px 0,100% 0,100% calc(100% - 4px),calc(100% - 4px) 100%,0 100%,0 4px)}
+#pw i{display:block;height:100%;width:0;transition:width .05s linear;
+  background:repeating-linear-gradient(90deg,var(--mag) 0 6px,#0000 6px 9px);
+  box-shadow:0 0 8px var(--mag)}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+#udo,#snd{flex:0 0 auto;width:42px;line-height:1;--n:var(--cy)}
+#snd svg,#udo svg{filter:drop-shadow(0 0 5px color-mix(in srgb,var(--cy) 80%,transparent))}
+#snd .sl{display:none} #snd.off .wv{display:none} #snd.off .sl{display:inline}
+#udo:disabled{opacity:.25;box-shadow:none}
+#snd.off{opacity:.55}
+#act{flex:0 0 auto;padding:0;--n:var(--mag)}
+#act .in{padding:0 15px;display:flex;align-items:center;height:100%;
+  font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;
+  color:color-mix(in srgb,var(--mag) 55%,#fff);
+  text-shadow:0 0 10px color-mix(in srgb,var(--mag) 85%,transparent)}
+#udo .in,#snd .in{display:flex;align-items:center;justify-content:center;height:100%;
+  color:color-mix(in srgb,var(--cy) 45%,#fff)}
+#act:active,#udo:not(:disabled):active,#snd:active{transform:translateY(1px)}
 </style>
 </head>
 <body>
 <div id="app">
   <header id="hud">
-    <div class="pl" id="pl0"><div class="nm"><b>Игрок 1</b><span class="grp"></span></div><div class="row"></div></div>
-    <div class="pl" id="pl1"><div class="nm"><b>Игрок 2</b><span class="grp"></span></div><div class="row"></div></div>
+    <div class="pl nb" id="pl0"><div class="in"><div class="nm"><b>Игрок 1</b><span class="grp"></span></div><div class="row"></div></div></div>
+    <div class="pl nb" id="pl1"><div class="in"><div class="nm"><b>Игрок 2</b><span class="grp"></span></div><div class="row"></div></div></div>
   </header>
   <main id="stage"><canvas id="cv"></canvas></main>
   <footer id="bar">
-    <div id="info"><div id="st">Разбой</div><div id="pw"><i></i></div></div>
-    <button id="udo" title="Отменить удар" aria-label="Отменить удар">↶</button>
-    <button id="snd" title="Звук" aria-label="Звук">🔊</button>
-    <button id="act">Новая партия</button>
+    <div id="info" class="nb"><div class="in"><div id="st">Разбой</div><div id="pw"><i></i></div></div></div>
+    <button id="udo" class="nb" title="Отменить удар" aria-label="Отменить удар"><span class="in">
+      <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor"
+           stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 8.5h9.5a5.5 5.5 0 0 1 0 11H8"/><path d="M7.5 4.5L3.5 8.5l4 4"/>
+      </svg></span></button>
+    <button id="snd" class="nb" title="Звук" aria-label="Звук"><span class="in">
+      <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor"
+           stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 9.5h3.5L12 5.5v13L7.5 14.5H4z"/>
+        <path class="wv" d="M15.5 9.2a4 4 0 0 1 0 5.6M18.4 6.6a8 8 0 0 1 0 10.8"/>
+        <path class="sl" d="M16 9.5l5 5m0-5l-5 5"/>
+      </svg></span></button>
+    <button id="act" class="nb"><span class="in">Новая партия</span></button>
   </footer>
 </div>
 <script>
@@ -344,36 +371,93 @@ function fit(){
   ctx.setTransform(scale*dpr,0,0,scale*dpr,0,0);
 }
 
+const MAG='#ff2d95', CY='#22d3ee';
+let felt=null;                                          // шум сукна — рисуется один раз
+
+function noise(){                                       // только оформление, на физику не влияет
+  try{
+    const c=document.createElement('canvas'); c.width=c.height=64;
+    const g=c.getContext('2d'), im=g.createImageData(64,64);
+    for(let i=0;i<im.data.length;i+=4){
+      const v=Math.random()*255;
+      im.data[i]=im.data[i+1]=im.data[i+2]=v; im.data[i+3]=13;
+    }
+    g.putImageData(im,0,0);
+    return ctx.createPattern(c,'repeat');
+  }catch(e){ return null; }
+}
+
+function glow(color,blur,fn){                           // неоновый штрих со свечением
+  ctx.save(); ctx.shadowColor=color; ctx.shadowBlur=blur; ctx.strokeStyle=color;
+  fn(); ctx.restore();
+}
+
 function drawTable(){
-  const g=ctx.createLinearGradient(0,0,W,H);              // борт — красное дерево
-  g.addColorStop(0,'#6b3320'); g.addColorStop(.45,'#4a2114');
-  g.addColorStop(.7,'#5c2a19'); g.addColorStop(1,'#38180f');
-  ctx.fillStyle=g; round(0,0,W,H,16); ctx.fill();
-  ctx.strokeStyle='#20100a'; ctx.lineWidth=1.5; round(.75,.75,W-1.5,H-1.5,15); ctx.stroke();
+  if(felt===null) felt=noise()||false;
 
-  ctx.strokeStyle='#c9a227'; ctx.lineWidth=2;             // латунный кант
-  round(L-3,T-3,RT-L+6,B-T+6,6); ctx.stroke();
-  ctx.strokeStyle='#7a5f14'; ctx.lineWidth=.7;
-  round(L-4.6,T-4.6,RT-L+9.2,B-T+9.2,7); ctx.stroke();
+  const body=ctx.createLinearGradient(0,0,W,H);         // корпус: тёмные тех-панели
+  body.addColorStop(0,'#221c38'); body.addColorStop(.5,'#171327'); body.addColorStop(1,'#1e1832');
+  ctx.fillStyle=body; round(0,0,W,H,18); ctx.fill();
+  ctx.strokeStyle='#3a3159'; ctx.lineWidth=1.2; round(.6,.6,W-1.2,H-1.2,18); ctx.stroke();
+  ctx.strokeStyle='#0000007a'; ctx.lineWidth=1; round(RAIL-9,RAIL-9,W-2*RAIL+18,H-2*RAIL+18,10); ctx.stroke();
 
-  const cl=ctx.createLinearGradient(0,T,0,B);             // зелёное сукно
-  cl.addColorStop(0,'#1d6b3f'); cl.addColorStop(.5,'#17663a'); cl.addColorStop(1,'#125230');
+  ctx.strokeStyle='#453a6b'; ctx.lineWidth=1;              // членение панелей борта
+  for(const y of [H*0.18,H*0.5,H*0.82]){
+    ctx.beginPath(); ctx.moveTo(2,y); ctx.lineTo(RAIL-3,y);
+    ctx.moveTo(W-RAIL+3,y); ctx.lineTo(W-2,y); ctx.stroke();
+  }
+
+  const cl=ctx.createRadialGradient(W/2,H*0.42,40,W/2,H*0.5,H*0.62);   // сукно: тёмно-синее
+  cl.addColorStop(0,'#2b2748'); cl.addColorStop(.55,'#1d1a33'); cl.addColorStop(1,'#100e1c');
   ctx.fillStyle=cl; ctx.fillRect(L,T,RT-L,B-T);
-  const vg=ctx.createRadialGradient(W/2,H/2,60,W/2,H/2,H*0.62);
-  vg.addColorStop(0,'#ffffff10'); vg.addColorStop(1,'#00120a66');
-  ctx.fillStyle=vg; ctx.fillRect(L,T,RT-L,B-T);
+  if(felt){ ctx.fillStyle=felt; ctx.fillRect(L,T,RT-L,B-T); }
+  ctx.fillStyle='#00000055';
+  ctx.fillRect(L,T,RT-L,6); ctx.fillRect(L,B-6,RT-L,6);               // тень от борта
+  ctx.fillRect(L,T,6,B-T); ctx.fillRect(RT-6,T,6,B-T);
 
-  ctx.fillStyle='#d8c07a';                                // «бриллианты»
-  const dot=(x,y)=>{ ctx.beginPath(); ctx.arc(x,y,1.7,0,7); ctx.fill(); };
-  for(let i=1;i<=3;i++){ if(i===2)continue; dot(L+(RT-L)*i/4,RAIL/2); dot(L+(RT-L)*i/4,H-RAIL/2); }
-  for(let i=1;i<=7;i++){ if(i===4)continue; dot(RAIL/2,T+(B-T)*i/8); dot(W-RAIL/2,T+(B-T)*i/8); }
+  const nn=ctx.createLinearGradient(0,0,W,0);           // кант: малиновый слева, голубой справа
+  nn.addColorStop(0,MAG); nn.addColorStop(.42,'#c13bd0');
+  nn.addColorStop(.58,'#5f9be0'); nn.addColorStop(1,CY);
+  ctx.save(); ctx.shadowBlur=14; ctx.shadowColor='#b03cc8';
+  ctx.strokeStyle=nn; ctx.lineWidth=2.2; round(L-3,T-3,RT-L+6,B-T+6,4); ctx.stroke();
+  ctx.shadowBlur=0; ctx.lineWidth=.8; ctx.globalAlpha=.5;
+  round(L-6,T-6,RT-L+12,B-T+12,6); ctx.stroke(); ctx.restore();
 
-  for(const [px,py] of POCKETS){                          // лузы
-    const pg=ctx.createRadialGradient(px,py,2,px,py,POCKET);
-    pg.addColorStop(0,'#000'); pg.addColorStop(.75,'#0a0705'); pg.addColorStop(1,'#241209');
-    ctx.fillStyle=pg; ctx.beginPath(); ctx.arc(px,py,POCKET,0,7); ctx.fill();
-    ctx.strokeStyle='#c9a22766'; ctx.lineWidth=1.2;
-    ctx.beginPath(); ctx.arc(px,py,POCKET,0,7); ctx.stroke();
+  ctx.lineWidth=1.4;                                    // тех-риски по бортам
+  for(let i=1;i<=7;i++){
+    if(i===4) continue;
+    const y=T+(B-T)*i/8;
+    glow(MAG,5,()=>{ ctx.beginPath(); ctx.moveTo(5,y); ctx.lineTo(11,y); ctx.stroke(); });
+    glow(CY,5,()=>{ ctx.beginPath(); ctx.moveTo(W-11,y); ctx.lineTo(W-5,y); ctx.stroke(); });
+  }
+  for(let i=1;i<=3;i++){
+    if(i===2) continue;
+    const x=L+(RT-L)*i/4;
+    glow(i<2?MAG:CY,5,()=>{ ctx.beginPath();
+      ctx.moveTo(x,5); ctx.lineTo(x,11); ctx.moveTo(x,H-11); ctx.lineTo(x,H-5); ctx.stroke(); });
+  }
+
+  ctx.font='9px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.save(); ctx.globalAlpha=.75;                      // катакана на бортах
+  ctx.shadowBlur=6; ctx.shadowColor=MAG; ctx.fillStyle=MAG;
+  'ビリヤード'.split('').forEach((ch,i)=>ctx.fillText(ch,RAIL/2,H*0.26+i*12));
+  ctx.shadowColor=CY; ctx.fillStyle=CY;
+  'サイバープール'.split('').forEach((ch,i)=>ctx.fillText(ch,W-RAIL/2,H*0.24+i*12));
+  ctx.restore();
+
+  ctx.save();                                           // шильдик «8»
+  ctx.strokeStyle=MAG; ctx.lineWidth=.9; ctx.globalAlpha=.8;
+  ctx.strokeRect(RAIL/2-6,H*0.66-7,12,14);
+  ctx.fillStyle=MAG; ctx.font='bold 9px sans-serif';
+  ctx.fillText('8',RAIL/2,H*0.66); ctx.restore();
+
+  for(const [px,py] of POCKETS){                        // лузы с неоновым ободом
+    const c = px<W/2 ? MAG : CY;
+    ctx.fillStyle='#000'; ctx.beginPath(); ctx.arc(px,py,POCKET,0,7); ctx.fill();
+    glow(c,10,()=>{ ctx.lineWidth=1.6; ctx.beginPath(); ctx.arc(px,py,POCKET,0,7); ctx.stroke(); });
+    ctx.save(); ctx.globalAlpha=.35;
+    glow(c,0,()=>{ ctx.lineWidth=.8; ctx.beginPath(); ctx.arc(px,py,POCKET+4,0,7); ctx.stroke(); });
+    ctx.restore();
   }
 }
 
@@ -413,19 +497,22 @@ function drawAim(){
   const tr=trace(cue.x,cue.y,aimDir.x,aimDir.y);
   const cx=cue.x+aimDir.x*tr.t, cy=cue.y+aimDir.y*tr.t;
   ctx.save();
-  ctx.setLineDash([6,5]); ctx.lineWidth=1.4; ctx.strokeStyle='#ffffffaa';
+  ctx.shadowColor=CY; ctx.shadowBlur=8;
+  ctx.setLineDash([7,6]); ctx.lineWidth=1.3; ctx.strokeStyle=CY;
   ctx.beginPath(); ctx.moveTo(cue.x,cue.y); ctx.lineTo(cx,cy); ctx.stroke();
   ctx.setLineDash([]);
+  ctx.lineWidth=1; ctx.beginPath();                         // прицельная марка у битка
+  ctx.arc(cue.x+aimDir.x*(R+9),cue.y+aimDir.y*(R+9),4.5,0,7); ctx.stroke();
   if(tr.ball){
-    ctx.strokeStyle='#ffffff88'; ctx.lineWidth=1;
+    ctx.strokeStyle=CY; ctx.lineWidth=1.2;
     ctx.beginPath(); ctx.arc(cx,cy,R,0,7); ctx.stroke();      // точка контакта
     const nx=(tr.ball.x-cx)/(2*R), ny=(tr.ball.y-cy)/(2*R);
-    ctx.strokeStyle='#ffd873cc'; ctx.lineWidth=1.6;
+    ctx.strokeStyle=MAG; ctx.shadowColor=MAG; ctx.lineWidth=1.6;
     ctx.beginPath(); ctx.moveTo(tr.ball.x,tr.ball.y);
     ctx.lineTo(tr.ball.x+nx*58,tr.ball.y+ny*58); ctx.stroke();  // отскок прицельного
     const dot=aimDir.x*nx+aimDir.y*ny;
     const tx=aimDir.x-nx*dot, ty=aimDir.y-ny*dot, tl=Math.hypot(tx,ty)||1;
-    ctx.strokeStyle='#9fd7ff77'; ctx.lineWidth=1; ctx.setLineDash([3,4]);
+    ctx.strokeStyle='#7fe8ff88'; ctx.shadowBlur=0; ctx.lineWidth=1; ctx.setLineDash([3,4]);
     ctx.beginPath(); ctx.moveTo(cx,cy);
     ctx.lineTo(cx+tx/tl*34,cy+ty/tl*34); ctx.stroke();          // отход битка
   }
@@ -437,13 +524,14 @@ function drawCue(){
   const bx=cue.x-aimDir.x*back, by=cue.y-aimDir.y*back;
   const ex=bx-aimDir.x*len, ey=by-aimDir.y*len;
   ctx.save(); ctx.lineCap='round';
-  const g=ctx.createLinearGradient(bx,by,ex,ey);
-  g.addColorStop(0,'#f1e3c6'); g.addColorStop(.06,'#2b2b30');
-  g.addColorStop(.1,'#c9a227'); g.addColorStop(.5,'#b07a3c'); g.addColorStop(1,'#4a2a15');
-  ctx.strokeStyle='#00000055'; ctx.lineWidth=6;
-  ctx.beginPath(); ctx.moveTo(bx+2,by+3); ctx.lineTo(ex+2,ey+3); ctx.stroke();
+  const g=ctx.createLinearGradient(bx,by,ex,ey);                 // древко тёмное
+  g.addColorStop(0,'#2c5468'); g.addColorStop(.35,'#232042');
+  g.addColorStop(1,'#181530');
   ctx.strokeStyle=g; ctx.lineWidth=4.6;
   ctx.beginPath(); ctx.moveTo(bx,by); ctx.lineTo(ex,ey); ctx.stroke();
+  ctx.shadowColor=CY; ctx.shadowBlur=9;                          // светится только наклейка
+  ctx.strokeStyle=CY; ctx.lineWidth=3.2;
+  ctx.beginPath(); ctx.moveTo(bx,by); ctx.lineTo(bx-aimDir.x*12,by-aimDir.y*12); ctx.stroke();
   ctx.restore();
 }
 
@@ -454,7 +542,8 @@ function draw(){
   if(state==='inhand'&&ghost){
     ctx.save(); ctx.globalAlpha=.85;
     drawBall({x:ghost.x,y:ghost.y,cueBall:true,n:0});
-    ctx.strokeStyle=ghost.ok?'#7dff9c':'#ff6b5e'; ctx.lineWidth=1.6; ctx.setLineDash([4,4]);
+    ctx.strokeStyle=ghost.ok?'#4dffa0':'#ff4d6d'; ctx.shadowColor=ghost.ok?'#4dffa0':'#ff4d6d';
+    ctx.shadowBlur=9; ctx.lineWidth=1.6; ctx.setLineDash([4,4]);
     ctx.beginPath(); ctx.arc(ghost.x,ghost.y,R+4,0,7); ctx.stroke();
     ctx.restore();
   }else if(!cue.in){
@@ -513,7 +602,9 @@ document.getElementById('udo').addEventListener('click',undo);
 
 // ─────────────────────────── интерфейс ───────────────────────────
 const stEl=document.getElementById('st'), pwEl=document.querySelector('#pw i');
-const sndEl=document.getElementById('snd'), udoEl=document.getElementById('udo');
+const sndBtn=document.getElementById('snd');
+const udoEl=document.getElementById('udo');
+const actEl=document.querySelector('#act .in');
 const bar=()=>{ pwEl.style.width=(power*100)+'%'; };
 
 function hud(){
@@ -528,7 +619,7 @@ function hud(){
     for(const n of list){
       const c=document.createElement('i');
       c.className='chip'+(n>8?' st':''); c.style.setProperty('--c',colorOf(n));
-      if(open) c.style.opacity=.25;
+      if(open) c.style.opacity=.55;   // стол открыт — группа ещё не ваша
       row.appendChild(c);
     }
     if(p.group&&cleared(p)){
@@ -547,10 +638,9 @@ function hud(){
     if(msg) s+=` · ${msg}`;
   }
   stEl.textContent=s;
-  document.getElementById('act').textContent = winner>=0?'Новая партия':'Заново';
+  actEl.textContent = winner>=0?'Новая партия':'Заново';
   udoEl.disabled = !prev || state==='rolling';
-  sndEl.textContent = muted?'🔇':'🔊';
-  sndEl.classList.toggle('off',muted);
+  sndBtn.classList.toggle('off',muted);
   bar();
   save();
 }
