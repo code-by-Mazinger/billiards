@@ -41,15 +41,19 @@ body{background:
 /* ---- низ ---- */
 #bar{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:6px 10px 10px}
 #info{flex:1 1 auto;min-width:0}
-#st{font-size:13px;color:#ddd2bb;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#st{font-size:13px;color:#ddd2bb;line-height:1.3;min-height:2.6em;  /* две строки всегда: */
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  /* высота не скачет от длины текста, а с тремя кнопками одна строка не вмещает статус */
 #pw{margin-top:5px;height:7px;border-radius:4px;background:#17140f;
   border:1px solid #2e2820;overflow:hidden}
 #pw i{display:block;height:100%;width:0;border-radius:3px;
   background:linear-gradient(90deg,#3f8f4c,#d8b53a,#c8452e);transition:width .05s linear}
-#snd{flex:0 0 auto;width:42px;padding:10px 0;border-radius:10px;font-size:15px;line-height:1;
+#udo{font-size:24px}
+#udo:disabled{opacity:.28}
+#snd,#udo{flex:0 0 auto;width:42px;padding:10px 0;border-radius:10px;font-size:15px;line-height:1;
   color:#e2d6b8;border:1px solid #3a3227;cursor:pointer;
   background:linear-gradient(#232019,#171410);box-shadow:0 2px 0 #100d09,0 4px 10px #0008}
-#snd:active{transform:translateY(1px);box-shadow:0 1px 0 #100d09}
+#snd:active,#udo:not(:disabled):active{transform:translateY(1px);box-shadow:0 1px 0 #100d09}
 #snd.off{opacity:.45}                                 /* цвет на эмодзи не действует, гасим прозрачностью */
 #act{flex:0 0 auto;padding:10px 14px;border-radius:10px;font-size:13px;font-weight:600;
   color:#211c12;border:1px solid #8a6f1c;cursor:pointer;
@@ -66,6 +70,7 @@ body{background:
   <main id="stage"><canvas id="cv"></canvas></main>
   <footer id="bar">
     <div id="info"><div id="st">Разбой</div><div id="pw"><i></i></div></div>
+    <button id="udo" title="Отменить удар" aria-label="Отменить удар">↶</button>
     <button id="snd" title="Звук" aria-label="Звук">🔊</button>
     <button id="act">Новая партия</button>
   </footer>
@@ -88,11 +93,11 @@ const GRU={solid:'сплошные',stripe:'полосатые'};
 let balls=[], cue=null, turn=0, state='aim', msg='', winner=-1;
 let players=[{group:null},{group:null}];
 let shot={potted:[],first:null,scratch:false};
-let aimDir={x:0,y:-1}, drag=null, power=0, ghost=null;
+let aimDir={x:0,y:-1}, drag=null, power=0, ghost=null, prev=null;
 
 function newGame(){
   balls=[]; players=[{group:null},{group:null}];
-  turn=0; winner=-1; msg='разбой'; state='aim'; power=0; aimDir={x:0,y:-1};
+  turn=0; winner=-1; msg='разбой'; state='aim'; power=0; aimDir={x:0,y:-1}; prev=null;
   cue={n:0,x:W/2,y:T+(B-T)*0.76,vx:0,vy:0,in:false,cueBall:true};
   balls.push(cue);
   const rows=[[1],[11,5],[2,8,10],[9,7,14,4],[6,15,13,3,12]];
@@ -194,6 +199,7 @@ function hit(a,b){
 let clearedBefore=false;
 
 function shoot(){
+  prev=snap();                                             // для отмены — состояние до удара
   const sp=3+power*(MAXSHOT-3);
   cue.vx=aimDir.x*sp; cue.vy=aimDir.y*sp;
   click(sp,520);                                           // кий по битку — глуше
@@ -256,12 +262,15 @@ function resolve(){
 // ─────────────────────────── сохранение ───────────────────────────
 const KEY='bil8', LS = typeof localStorage==='undefined' ? null : localStorage;
 
+const snap = () => ({                                      // всё, что нужно, чтобы восстановить партию
+  b:balls.map(b=>[b.n,Math.round(b.x*10)/10,Math.round(b.y*10)/10,b.in?1:0]),
+  g:players.map(p=>p.group), t:turn, s:state, w:winner
+});
+
 function save(){                                           // вызывается из hud(), т.е. на каждой смене состояния
   if(state==='rolling') return;                            // на лету не пишем: скорости шаров не сохраняем
-  try{ LS && LS.setItem(KEY,JSON.stringify({
-    b:balls.map(b=>[b.n,Math.round(b.x*10)/10,Math.round(b.y*10)/10,b.in?1:0]),
-    g:players.map(p=>p.group), t:turn, s:state, w:winner, m:msg, q:muted?1:0
-  })); }catch(e){}                                         // приватный режим и переполнение — не повод падать
+  try{ LS && LS.setItem(KEY,JSON.stringify({...snap(), m:msg, q:muted?1:0, p:prev}));
+  }catch(e){}                                              // приватный режим и переполнение — не повод падать
 }
 
 function valid(d){                                         // данные из хранилища — недоверенный вход
@@ -275,17 +284,33 @@ function valid(d){                                         // данные из 
     [-1,0,1].includes(d.w);
 }
 
-function load(){
-  let d=null;
-  try{ d=JSON.parse((LS&&LS.getItem(KEY))||'null'); }catch(e){}
+function apply(d){
   if(!valid(d)) return false;
   balls=d.b.map(([n,x,y,i])=>({n,x,y,vx:0,vy:0,in:!!i,cueBall:n===0}));
   cue=balls[0];
   players=d.g.map(g=>({group:g}));
-  turn=d.t; state=d.s; winner=d.w; msg=String(d.m||'').slice(0,80); muted=!!d.q;
+  turn=d.t; state=d.s; winner=d.w; msg=String(d.m||'').slice(0,80);
   power=0; drag=null; ghost=null; aimDir={x:0,y:-1};
   if(state==='inhand') ghost={x:cue.x,y:cue.y,ok:freeSpot(cue.x,cue.y)};
+  return true;
+}
+
+function load(){
+  let d=null;
+  try{ d=JSON.parse((LS&&LS.getItem(KEY))||'null'); }catch(e){}
+  if(!apply(d)) return false;
+  muted=!!d.q;
+  prev = valid(d.p) ? d.p : null;                          // отмена переживает перезагрузку вкладки
   hud(); return true;
+}
+
+// ─────────────────────────── отмена удара ───────────────────────────
+// Один шаг назад: состояние снимается перед каждым ударом. Глубже не храним —
+// в бильярде отменяют промах, а не переигрывают партию.
+function undo(){
+  if(!prev || state==='rolling') return;
+  apply(prev); prev=null;
+  msg='удар отменён'; hud();
 }
 
 // ─────────────────────────── прицел ───────────────────────────
@@ -484,10 +509,11 @@ cv.addEventListener('pointercancel',()=>{ drag=null; power=0; bar(); });
 
 document.getElementById('act').addEventListener('click',()=>{ newGame(); });
 document.getElementById('snd').addEventListener('click',()=>{ muted=!muted; hud(); });
+document.getElementById('udo').addEventListener('click',undo);
 
 // ─────────────────────────── интерфейс ───────────────────────────
 const stEl=document.getElementById('st'), pwEl=document.querySelector('#pw i');
-const sndEl=document.getElementById('snd');
+const sndEl=document.getElementById('snd'), udoEl=document.getElementById('udo');
 const bar=()=>{ pwEl.style.width=(power*100)+'%'; };
 
 function hud(){
@@ -522,6 +548,7 @@ function hud(){
   }
   stEl.textContent=s;
   document.getElementById('act').textContent = winner>=0?'Новая партия':'Заново';
+  udoEl.disabled = !prev || state==='rolling';
   sndEl.textContent = muted?'🔇':'🔊';
   sndEl.classList.toggle('off',muted);
   bar();

@@ -25,12 +25,18 @@ vm.runInContext(src+`
 globalThis.T={get balls(){return balls},get cue(){return cue},get state(){return state},
   set state(v){state=v},get turn(){return turn},get players(){return players},
   get shot(){return shot},step,shoot,resolve,moving,newGame,pot,
-  setAudio:v=>{ac=v},get voices(){return voices},save,load,valid,
+  setAudio:v=>{ac=v},get voices(){return voices},save,load,valid,undo,snap,apply,
+  get prev(){return prev},
   get muted(){return muted},setMuted:v=>{muted=v},
   setAim:(x,y)=>{aimDir={x,y}},setPow:v=>{power=v},trace,freeSpot};`,sandbox);
 const T=sandbox.T, {L,RT,TT}= {L:28,RT:372};
 const settle=()=>{let n=0; while(T.moving()&&n++<4000) T.step(); assert(n<4000,'шары не остановились'); T.resolve();};
 const inside=()=>T.balls.filter(b=>!b.in).every(b=>b.x>=28-0.6&&b.x<=372+0.6&&b.y>=28-0.6&&b.y<=672+0.6);
+// положение стола для сравнений: у забитых шаров координат нет, у остальных допуск 0.2
+const board=()=>T.balls.map(b=>b.in?[b.n,null,null]:[b.n,b.x,b.y]);
+const sameBoard=(a,b)=>a.length===b.length&&a.every((v,i)=>v[0]===b[i][0]&&
+  (v[1]===null ? b[i][1]===null
+   : b[i][1]!==null&&Math.abs(v[1]-b[i][1])<=0.2&&Math.abs(v[2]-b[i][2])<=0.2));
 
 // 1. разбой на максимальной силе — никто не улетает сквозь борт
 T.newGame(); T.setAim(0,-1); T.setPow(1); T.shoot();
@@ -207,6 +213,51 @@ T.setMuted(false);
 heard=[]; T.newGame(); T.setAim(0,-1); T.setPow(1); T.shoot();
 assert(heard.length>0,'после включения звук должен вернуться');
 console.log('✓ звук отключается и включается обратно');
+
+// 14. отмена последнего удара
+const roll=()=>{ let f=0; while(T.moving()&&f++<3000) T.step(); T.resolve(); };
+T.newGame();
+const before=board(), beforeTurn=T.turn;
+T.setAim(0,-1); T.setPow(1); T.shoot(); roll();
+assert(!sameBoard(board(),before),'удар должен что-то изменить');
+T.undo();
+assert(sameBoard(board(),before),'после отмены стол как до удара');
+assert.equal(T.turn,beforeTurn,'ход вернулся к бившему');
+assert.equal(T.state,'aim','можно бить снова');
+console.log('✓ отмена: стол вернулся к положению до удара');
+
+// 14b. шаг только один, повторная отмена безопасна
+assert.equal(T.prev,null,'после отмены отменять больше нечего');
+T.undo();
+assert(sameBoard(board(),before),'повторная отмена ничего не ломает');
+console.log('✓ отмена: один шаг назад, повторное нажатие безвредно');
+
+// 14c. отмена переживает перезагрузку вкладки — на телефоне её выгружает система
+T.newGame(); T.setAim(0,-1); T.setPow(0.8); T.shoot(); roll();
+const afterShot=board(), saved=store.getItem('bil8');
+T.newGame();
+store.setItem('bil8',saved);
+assert(T.load(),'партия должна загрузиться');
+assert(sameBoard(board(),afterShot),'загрузилось состояние после удара');
+assert(T.prev,'снимок для отмены тоже должен сохраниться');
+T.undo();
+assert.equal(T.balls.filter(b=>b.in).length,0,'после отмены на столе снова все шары');
+console.log('✓ отмена: работает и после перезагрузки вкладки');
+
+// 14d. фол отменяется вместе с ударом
+clearTable([]);                                     // пустой стол: попасть не по кому
+T.setAim(0,1); T.setPow(0.5); T.shoot(); roll();
+assert.equal(T.state,'inhand','должен быть фол за отсутствие касания');
+assert.equal(T.turn,1,'ход у соперника');
+T.undo();
+assert.equal(T.state,'aim','фол отменён');
+assert.equal(T.turn,0,'ход вернулся');
+console.log('✓ отмена: фол и переход хода откатываются вместе с ударом');
+
+// 14e. новая партия обнуляет отмену
+T.newGame();
+assert.equal(T.prev,null,'новая партия — отменять нечего');
+console.log('✓ отмена: новая партия сбрасывает историю');
 
 console.log('\u2713 7 разбоев: забито '+pots+' шаров, дольше всех '+worst+' кадров');
 console.log('ВСЁ ОК');
